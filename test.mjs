@@ -103,6 +103,8 @@ test('whole footer targets and complete help at every width from 40 through 120'
   for(let w=40;w<=120;w++){
     await replay([
       rows=>{
+        assert.ok(rows[1].includes('ASCII'))
+        assert.match(rows.at(-1),/Quit +$/)
         assert.match(rows.at(-1),/^F1 Open +F2 Save .*\? Help +F10 Quit *$/)
         return tap(12,rows.at(-1).indexOf('?'))
       },

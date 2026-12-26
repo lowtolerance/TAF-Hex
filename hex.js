@@ -21,6 +21,8 @@ const help=[
 // Size by whole labels. Paint and hit-test the same intervals, including
 // multi-digit function keys. Always retain Open, Save, Help and Quit.
 function footer(width,ascii){
+  // Some terminals scroll after a write into the bottom-right cell.
+  width--
   const items=commands.map((label,i)=>({key:'f'+(i+1),label:'F'+(i+1)+' '+label}))
   const quit=items.pop(),guide={key:'help',label:ascii?'^G Help':'? Help'}
   let spare=width-guide.label.length-quit.label.length-1
@@ -45,7 +47,7 @@ export async function hexApp(ui){
   const {load,save,initial,compare,read,check}=ui.services
   const pointer=read?null:ui.openPointer?.()
   let rev=0,layout='',editor=new Editor(),name='Untitled',other,otherName
-  let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='? Help   Tab ASCII   Ins mode   Ctrl-E endian   Ctrl-Z undo'
+  let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='Tab ASCII  Ins mode  Ctrl-Z undo'
   let showHelp=false
   const flush=()=>pointer?pointer.flush(rev):ui.flush()
   const input=async()=>{
@@ -111,10 +113,12 @@ export async function hexApp(ui){
       if(small)bar(0,editor.dirty?'Resize to 40x13. Edits held.':'F10 Quit / Resize to 40x13')
       else if(showHelp)help.forEach((line,i)=>bar(i,line,15,1))
       else{
-        bar(0,' TAF / HEX '+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+'   '+data.length+' B   '+name)
+        const heading='TAF / HEX'+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+' '+data.length+'B '
+        const room=w-heading.length
+        bar(0,heading+(name.length>room?'~'+name.slice(1-room):name))
         b.put(1,1,'OFFSET',{fg:8})
         for(let i=0;i<count;i++)b.put(10+i*stride,1,hex(i).padStart(digits),{fg:11})
-        b.put(ax,1,'ASCII'.slice(0,count),{fg:11})
+        b.put(ax,1,'ASCII',{fg:11})
         for(let y=0;y<height;y++){
           const offset=(top+y)*count
           if(offset>data.length)break
@@ -129,9 +133,13 @@ export async function hexApp(ui){
             b.put(ax+j,y+2,n===undefined?'+':n>=32&&n<127?String.fromCharCode(n):'.',style(ascii))
           }
         }
-        bar(h-4,' @'+hex(pos,8)+'  '+editor.inspect(le),15,4)
+        const fields=editor.inspect(le).split('  ')
+        let inspect=' @'+hex(pos,8)
+        while(fields.length&&inspect.length+2+fields[0].length<=w)inspect+='  '+fields.shift()
+        bar(h-4,inspect,15,4)
         const ref=other?'Ref '+(pos<other.length?hex(other[pos]):'EOF')+' / '+other.length+' B '+otherName:''
-        bar(h-3,' '+ref+(marks.has(pos)?'  Note: '+marks.get(pos):''),14,0)
+        const details=ref+(marks.has(pos)?'  Note: '+marks.get(pos):'')
+        bar(h-3,details?' '+details:fields.join(' '),14,0)
         bar(h-2,' '+msg,11,0)
         actions.forEach(({label,start,end},i)=>b.put(start,h-1,label.padEnd(end-start),{fg:i%2?0:15,bg:i%2?7:4}))
       }
