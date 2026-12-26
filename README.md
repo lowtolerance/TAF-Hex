@@ -1,0 +1,31 @@
+# TAF-Hex
+
+A standalone TAF binary editor for Node 24 and 26. Includes the MIT-licensed TAF runtime subset under vendor. No external runtime dependencies.
+
+~~~sh
+git clone https://github.com/lowtolerance/TAF-Hex.git
+cd TAF-Hex
+npm ci
+npm start
+npm start -- sample.bin comparison.bin
+npm test
+~~~
+
+Use a real terminal of at least 40×13 cells. Both paths are optional. Starting without one opens an empty buffer. Files up to 8 MiB are edited in memory. Save As creates an exclusive new file and refuses to overwrite any existing path. Keep the source for comparison. Partial numeric entries are cancelled on navigation. The plus sign in the ASCII pane marks the append position.
+
+| Key | Action |
+| --- | --- |
+| Arrows, PgUp/PgDn, Home/End | Move by byte, page, start or EOF |
+| Tab, Insert, Delete | Switch numeric/ASCII, toggle insert, remove current byte |
+| F1, F2 | Open file, save a new copy |
+| F3, F4 | Find hex pairs or text prefixed with a double quote, next match with wrap |
+| F5 | Replace the current match with a variable-length sequence |
+| F6 | Jump to a hexadecimal offset |
+| F7, Ctrl-D | Compare by offset, next difference. Blank path clears comparison |
+| F8, Ctrl-N | Add or edit an annotation, cycle annotated offsets. Blank removes |
+| F9 | Cycle hex, decimal and binary (2, 3 or 8 digits per byte) |
+| Ctrl-E | Switch little/big-endian inspection |
+| Ctrl-Z, Ctrl-Y | Undo and redo up to 256 edits |
+| ? in numeric mode, F10 | Help, exit with discard confirmation |
+
+Click the byte grid, ASCII column or footer with an SGR mouse. Different bytes are red. The reference byte and length are shown below the inspector. Comparisons align by byte offset, without realigning insertions. Notes are session-only, up to 64 per buffer, and never alter exported bytes. File prompts accept printable ASCII paths.
