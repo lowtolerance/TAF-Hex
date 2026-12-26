@@ -29,3 +29,9 @@ Use a real terminal of at least 40×13 cells. Both paths are optional. Starting 
 | ? in numeric mode, F10 | Help, exit with discard confirmation |
 
 Click the byte grid, ASCII column or footer with an SGR mouse. Different bytes are red. The reference byte and length are shown below the inspector. Comparisons align by byte offset, without realigning insertions. Notes are session-only, up to 64 per buffer, and never alter exported bytes. File prompts accept printable ASCII paths.
+
+### Compact terminals
+
+The bottom row keeps Open, Save, Help and Quit visible. Other commands reappear as complete labels when space permits. All function keys remain available. Press Ctrl-G for the full key list in either mode. In ASCII mode a question mark inserts the character. Escape leaves help without losing an unfinished number.
+
+Below 40×13, editing pauses. Restore the window to finish work or confirm a discard. F10 can close a clean buffer. A partially entered prompt resumes on expansion or can be canceled with Escape.

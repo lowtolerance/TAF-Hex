@@ -73,3 +73,63 @@ for(const mouse of [false,true])test(mouse?'mouse select and save':'CP437 numeri
     assert.deepEqual(source,bytes('00112233'))
   }finally{s.close()}
 })
+
+import {Screen} from './vendor/src/term/screen.js'
+
+async function replay(steps,width=40,height=13){
+  const screen=new Screen(width,height),saves=[]
+  const ui={
+    screen,get cols(){return screen.cols},get rows(){return screen.rows},flush(){},
+    services:{
+      initial:'test',load:()=>bytes('00112233'),save:(s,b)=>saves.push([s,Buffer.from(b)]),
+      read(){
+        const rows=Array.from({length:ui.rows},(_,i)=>screen.ch.slice(i*ui.cols,(i+1)*ui.cols).join(''))
+        assert.ok(steps.length,'unexpected wait: '+rows.join('\n'))
+        const next=steps.shift()
+        if(typeof next==='function')return next(rows)
+        if(Array.isArray(next)){screen.resize(...next);return {name:'resize'}}
+        if(typeof next!=='string')return next
+        return next.length===1?{name:'char',ch:next}:{name:next}
+      }
+    }
+  }
+  await hexApp(ui)
+  assert.deepEqual(steps,[])
+  return saves
+}
+const tap=(row,col)=>({action:'press',button:0,row,col})
+
+test('whole footer targets and complete help at every width from 40 through 120',async()=>{
+  for(let w=40;w<=120;w++){
+    await replay([
+      rows=>{
+        assert.ok(rows[1].includes('ASCII'))
+        assert.match(rows.at(-1),/Quit +$/)
+        assert.match(rows.at(-1),/^F1 Open +F2 Save .*\? Help +F10 Quit *$/)
+        return tap(12,rows.at(-1).indexOf('?'))
+      },
+      rows=>{
+        const help=rows.join('\n')
+        for(let n=1;n<=10;n++)assert.ok(help.includes('F'+n+' '))
+        for(const suffix of ['endian','next note','offset','session.'])assert.ok(help.includes(suffix))
+        return {name:'escape'}
+      },
+      rows=>tap(12,rows.at(-1).indexOf('Quit'))
+    ],w)
+  }
+})
+test('help retains partial numbers, ASCII question mark and compact pointer save target',async()=>{
+  const saved=await replay(['A','?','escape','B','tab',{name:'g',ctrl:true},'escape','?',
+    rows=>{
+      assert.ok(rows.at(-1).includes('^G Help'))
+      return tap(12,rows.at(-1).indexOf('Save'))
+    },'x','enter','f10'])
+  assert.deepEqual(saved,[['x',bytes('ab3f2233')]])
+})
+test('shrink pauses edits, stale clicks and hidden discard, then restores save',async()=>{
+  const saved=await replay(['A','A',[39,13],'f10','Y','E','S','enter','delete',[40,13],
+    {...tap(12,39),revision:1},'f10',[40,12],'Y','E','S','enter',[40,13],
+    rows=>{assert.match(rows.at(-1),/^Discard edits\? Type YES > _/);return {name:'escape'}},
+    'f2','b',[8,2],'x','enter',[40,13],'enter','f10'])
+  assert.deepEqual(saved,[['b',bytes('aa112233')]])
+})

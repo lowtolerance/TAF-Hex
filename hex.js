@@ -3,25 +3,51 @@ import {Editor,bytes,hex} from './model.js'
 const safe=s=>String(s).replace(/[^ -~]/g,'?')
 const modes=[['Hex',16,2],['Dec',10,3],['Bin',2,8]]
 const commands=['Open','Save','Find','Next','Replace','Go','Compare','Mark','View','Quit']
+// These rows are also the complete fallback for actions hidden by a narrow footer.
 const help=[
-  'TAF-HEX   /   Press Esc or F1 to return',
-  'Arrows, Home/End, PgUp/Dn or click a byte.',
-  'Tab: ASCII / numbers   Ins: insert / overwrite',
-  'Type a complete number to edit. Esc cancels.',
-  'Delete removes a byte. Ctrl-Z / Ctrl-Y undo/redo.',
-  'F1 opens a file. F2 always saves a new copy.',
-  'F3 hex pairs or " followed by text. F4 next.',
-  'F5 replaces the current match. F6 hex offset.',
-  'F7 compare. Ctrl-D jumps to next difference.',
-  'F8 note (empty removes). Ctrl-N next note.',
-  'F9 base. Ctrl-E endian. F10 quit. ? help.',
-  'Session notes are separate from file bytes.'
+  'TAF / HEX      Esc or F1 returns',
+  'Arrows  Home/End  PgUp/Dn  Click byte',
+  'Tab ASCII/numbers   Ins insert/replace',
+  'Type a byte. Esc cancels. Del removes.',
+  'Ctrl-Z undo  Ctrl-Y redo  Ctrl-E endian',
+  'F1 Open   F2 Save new copy   F10 Quit',
+  'F3 Find hex pairs or "text   F4 Next',
+  'F5 Replace match   F6 Go to hex offset',
+  'F7 Compare   Ctrl-D next difference',
+  'F8 Note (blank clears) Ctrl-N next note',
+  'F9 Hex / Dec / Bin    Ctrl-G Help',
+  'Notes last only for this session.'
 ]
+// Size by whole labels. Paint and hit-test the same intervals, including
+// multi-digit function keys. Always retain Open, Save, Help and Quit.
+function footer(width,ascii){
+  // Some terminals scroll after a write into the bottom-right cell.
+  width--
+  const items=commands.map((label,i)=>({key:'f'+(i+1),label:'F'+(i+1)+' '+label}))
+  const quit=items.pop(),guide={key:'help',label:ascii?'^G Help':'? Help'}
+  let spare=width-guide.label.length-quit.label.length-1
+  const shown=[]
+  for(const item of items){
+    if(spare<item.label.length+1)break
+    shown.push(item)
+    spare-=item.label.length+1
+  }
+  shown.push(guide,quit)
+  let left=0
+  return shown.map(({key,label},i)=>{
+    const extra=Math.floor(spare/(shown.length-i))
+    spare-=extra
+    const start=left
+    left+=label.length+extra+Number(i<shown.length-1)
+    return {key,label,start,end:left}
+  })
+}
+const fits=(w,h)=>w>=40&&h>=13
 export async function hexApp(ui){
   const {load,save,initial,compare,read,check}=ui.services
   const pointer=read?null:ui.openPointer?.()
   let rev=0,layout='',editor=new Editor(),name='Untitled',other,otherName
-  let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='? Help   Tab ASCII   Ins mode   Ctrl-E endian   Ctrl-Z undo'
+  let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='Tab ASCII  Ins mode  Ctrl-Z undo'
   let showHelp=false
   const flush=()=>pointer?pointer.flush(rev):ui.flush()
   const input=async()=>{
@@ -35,12 +61,22 @@ export async function hexApp(ui){
   }
   async function ask(label,value=''){
     rev++
+    layout=''
     for(;;){
-      bar(ui.rows-1,(label+' > '+value+'_').slice(-ui.cols))
+      const {cols:w,rows:h}=ui
+      const small=!fits(w,h)
+      if(small){
+        ui.screen.clear()
+        bar(0,'Resize to 40x13. Esc cancels.')
+      }else{
+        const prefix=label+' > '
+        bar(h-1,prefix+value.slice(-(w-prefix.length-1))+'_')
+      }
       flush()
       const k=await input()
       if(!k)continue
       if(k.name==='escape')return null
+      if(small||!fits(ui.cols,ui.rows)||k.action)continue
       if(k.name==='enter')return value
       if(k.name==='backspace')value=value.slice(0,-1)
       if(k.name==='char'&&/^[ -~]$/.test(k.ch)&&value.length<256)value+=k.ch
@@ -66,20 +102,23 @@ export async function hexApp(ui){
       const {screen:b,cols:w,rows:h}=ui
       const [label,base,digits]=modes[mode],stride=digits+1
       const count=[32,16,8,4,2].find(n=>12+n*(stride+1)<=w)||1
-      const ax=11+stride*count,height=Math.max(1,h-6),step=Math.floor(w/10)
+      const ax=11+stride*count,height=Math.max(1,h-6)
       const {data,pos,marks}=editor,row=Math.floor(pos/count)
       top=Math.max(0,Math.min(row,Math.max(top,row-height+1)))
-      const small=w<40||h<13
-      const shape=[w,h,top,mode,showHelp].join(',')
+      const small=!fits(w,h)
+      const actions=small?[]:footer(w,ascii)
+      const shape=[w,h,top,mode,showHelp,ascii].join(',')
       if(layout!==shape){layout=shape;rev++}
       b.clear();b.hideCursor()
-      if(small)bar(0,'Resize to 40x13 or F10 to quit')
+      if(small)bar(0,editor.dirty?'Resize to 40x13. Edits held.':'F10 Quit / Resize to 40x13')
       else if(showHelp)help.forEach((line,i)=>bar(i,line,15,1))
       else{
-        bar(0,' TAF / HEX '+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+'   '+data.length+' B   '+name)
+        const heading='TAF / HEX'+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+' '+data.length+'B '
+        const room=w-heading.length
+        bar(0,heading+(name.length>room?'~'+name.slice(1-room):name))
         b.put(1,1,'OFFSET',{fg:8})
         for(let i=0;i<count;i++)b.put(10+i*stride,1,hex(i).padStart(digits),{fg:11})
-        b.put(ax,1,'ASCII'.slice(0,count),{fg:11})
+        b.put(ax,1,'ASCII',{fg:11})
         for(let y=0;y<height;y++){
           const offset=(top+y)*count
           if(offset>data.length)break
@@ -94,22 +133,34 @@ export async function hexApp(ui){
             b.put(ax+j,y+2,n===undefined?'+':n>=32&&n<127?String.fromCharCode(n):'.',style(ascii))
           }
         }
-        bar(h-4,' @'+hex(pos,8)+'  '+editor.inspect(le),15,4)
+        const fields=editor.inspect(le).split('  ')
+        let inspect=' @'+hex(pos,8)
+        while(fields.length&&inspect.length+2+fields[0].length<=w)inspect+='  '+fields.shift()
+        bar(h-4,inspect,15,4)
         const ref=other?'Ref '+(pos<other.length?hex(other[pos]):'EOF')+' / '+other.length+' B '+otherName:''
-        bar(h-3,' '+ref+(marks.has(pos)?'  Note: '+marks.get(pos):''),14,0)
+        const details=ref+(marks.has(pos)?'  Note: '+marks.get(pos):'')
+        bar(h-3,details?' '+details:fields.join(' '),14,0)
         bar(h-2,' '+msg,11,0)
-        commands.forEach((v,i)=>b.put(i*step,h-1,((i+1)+' '+v).slice(0,step).padEnd(step),{fg:i%2?0:15,bg:i%2?7:4}))
+        actions.forEach(({label,start,end},i)=>b.put(start,h-1,label.padEnd(end-start),{fg:i%2?0:15,bg:i%2?7:4}))
       }
       flush()
       const k=await input()
       if(!k||k.name==='refresh'||k.name==='resize')continue
+      if(ui.cols!==w||ui.rows!==h||k.action&&k.revision!=null&&k.revision!==rev)continue
       let c=k.ctrl?'ctrl-'+k.name:k.name
       if(showHelp){if(c==='escape'||c==='f1'||k.action==='press'||k.ch==='?')showHelp=false;continue}
-      if(small&&c!=='f10')continue
+      if(small){
+        if(c==='f10'&&!editor.dirty)return
+        continue
+      }
       if(k.action){
         if(k.action==='wheel')c=k.deltaRows>0?'down':'up'
         else if(k.action!=='press'||k.button!==0)continue
-        else if(k.row===h-1&&k.col<step*10)c='f'+(1+Math.floor(k.col/step))
+        else if(k.row===h-1){
+          const target=actions.find(a=>a.start<=k.col&&k.col<a.end)
+          if(!target)continue
+          c=target.key
+        }
         else if(k.row>=2&&k.row<h-4&&k.col>=10&&k.col<ax+count){
           const a=k.col>=ax,j=a?k.col-ax:Math.floor((k.col-10)/stride)
           if(j>=count)continue
@@ -118,10 +169,10 @@ export async function hexApp(ui){
         }else continue
       }
       msg=''
-      if(c!=='char')pending=''
+      if(c!=='char'&&c!=='help'&&c!=='ctrl-g'&&c!=='ctrl-h')pending=''
       try{
         if(c==='f10'){if(await discard())return;continue}
-        if(c==='ctrl-h'||(c==='char'&&!ascii&&k.ch==='?')){pending='';showHelp=true;continue}
+        if(c==='help'||c==='ctrl-g'||c==='ctrl-h'||(c==='char'&&!ascii&&k.ch==='?')){showHelp=true;continue}
         if(c==='char'){
           if(ascii&&/^[ -~]$/.test(k.ch))editor.write(Buffer.from(k.ch),insert)
           else if(!ascii&&/^[0-9a-f]$/i.test(k.ch)&&parseInt(k.ch,16)<base){
