@@ -13,7 +13,8 @@ const help=[
   'F1 Open   F2 Save new copy   F10 Quit',
   'F3 Find hex pairs or "text   F4 Next',
   'F5 Replace match   F6 Go to hex offset',
-  'F7 Compare   Ctrl-D next difference',
+  'F7 Compare  Ctrl-D/P next/prev diff',
+  'Ctrl-L split  Ctrl-R use reference byte',
   'F8 Note (blank clears) Ctrl-N next note',
   'F9 Hex / Dec / Bin    Ctrl-G Help',
   'Notes last only for this session.'
@@ -48,7 +49,7 @@ export async function hexApp(ui){
   const pointer=read||ui.capabilities?.pointer===false?null:ui.openPointer?.()
   let rev=0,layout='',editor=new Editor(),name='Untitled',other,otherName
   let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='Tab ASCII  Ins mode  Ctrl-Z undo'
-  let showHelp=false,previousCount
+  let showHelp=false,previousCount,split=true
   const flush=()=>pointer?pointer.flush(rev):ui.flush()
   const input=async()=>{
     const e=read?await read():pointer?await pointer.read():await ui.key()
@@ -90,8 +91,8 @@ export async function hexApp(ui){
     name=path;other=pattern=null;top=0
   }
   async function compareFile(path){
-    other=await load(path);otherName=path
-    msg='Compare active. Ctrl-D next difference'
+    other=await load(path);otherName=path;split=true
+    msg='Ctrl-D/P diffs  ^L split  ^R use ref'
   }
   const explain=e=>e.code==='EEXIST'?'Destination exists. Choose a new name.':e.code?'File unavailable':safe(e.publicMessage||e.message)
   try{
@@ -101,8 +102,9 @@ export async function hexApp(ui){
       check?.()
       const {screen:b,cols:w,rows:h}=ui
       const [label,base,digits]=modes[mode],stride=digits+1
-      const count=[32,16,8,4,2].find(n=>12+n*(stride+1)<=w)||1
-      const ax=11+stride*count,height=Math.max(1,h-6)
+      const paired=!!other&&split
+      const count=[32,16,8,4,2].find(n=>12+n*(stride+1)+(paired?n*stride:0)<=w)||1
+      const ax=11+stride*count,rx=ax+count+1,height=Math.max(1,h-6)
       const {data,pos,marks}=editor,row=Math.floor(pos/count)
       // Preserve the first visible byte across mode and column changes.
       if(previousCount!==undefined && previousCount!==count)top=Math.floor(top*previousCount/count)
@@ -110,7 +112,7 @@ export async function hexApp(ui){
       top=Math.max(0,Math.min(row,Math.max(top,row-height+1)))
       const small=!fits(w,h)
       const actions=small?[]:footer(w,ascii)
-      const shape=[w,h,top,mode,showHelp,ascii].join(',')
+      const shape=[w,h,top,mode,showHelp,ascii,paired,data.length].join(',')
       if(layout!==shape){layout=shape;rev++}
       b.clear();b.hideCursor()
       if(small)bar(0,editor.dirty?'Resize to 40x13. Edits held.':'F10 Quit / Resize to 40x13')
@@ -121,7 +123,9 @@ export async function hexApp(ui){
         bar(0,heading+(name.length>room?'~'+name.slice(1-room):name))
         b.put(1,1,'OFFSET',{fg:8})
         for(let i=0;i<count;i++)b.put(10+i*stride,1,hex(i).padStart(digits),{fg:11})
-        b.put(ax,1,'ASCII',{fg:11})
+        b.put(ax,1,paired&&count<=4?'A':'ASCII',{fg:11})
+        if(paired)b.put(rx,1,'REF',{fg:14})
+        const format=n=>n===undefined?'-'.repeat(digits):n.toString(base).toUpperCase().padStart(digits,'0')
         for(let y=0;y<height;y++){
           const offset=(top+y)*count
           if(offset>data.length)break
@@ -129,11 +133,12 @@ export async function hexApp(ui){
           for(let j=0;j<count&&offset+j<=data.length;j++){
             const p=offset+j,n=data[p],sel=p===pos
             const diff=other&&n!==other[p]
-            const text=n===undefined?'-'.repeat(digits):n.toString(base).toUpperCase().padStart(digits,'0')
+            const text=format(n)
             const fg=diff?12:marks.has(p)?14:n===0?8:7
             const style=focus=>sel?{fg:0,bg:focus?11:7}:{fg}
             b.put(10+j*stride,y+2,sel&&pending?pending.padEnd(digits,'_'):text,style(!ascii))
             b.put(ax+j,y+2,n===undefined?'+':n>=32&&n<127?String.fromCharCode(n):'.',style(ascii))
+            if(paired)b.put(rx+j*stride,y+2,format(other[p]),sel?{fg:0,bg:diff?12:14}:{fg:diff?12:8})
           }
         }
         const fields=editor.inspect(le).split('  ')
@@ -164,8 +169,11 @@ export async function hexApp(ui){
           if(!target)continue
           c=target.key
         }
-        else if(k.row>=2&&k.row<h-4&&k.col>=10&&k.col<ax+count){
-          const a=k.col>=ax,j=a?k.col-ax:Math.floor((k.col-10)/stride)
+        else if(k.row>=2&&k.row<h-4&&k.col>=10){
+          const a=k.col>=ax&&k.col<ax+count
+          const x=k.col-(paired&&k.col>=rx?rx:10)
+          if(!a&&x%stride===digits)continue
+          const j=a?k.col-ax:Math.floor(x/stride)
           if(j>=count || (top+k.row-2)*count+j>data.length)continue
           ascii=a;editor.go((top+k.row-2)*count+j);pending=''
           continue
@@ -196,7 +204,15 @@ export async function hexApp(ui){
         if(c==='ctrl-z'||c==='ctrl-y')editor.history(c==='ctrl-y')
         if(c==='ctrl-e')le=!le
         if(c==='ctrl-n'){editor.nextMark();msg=marks.get(editor.pos)||'No marks'}
-        if(c==='ctrl-d'){if(other)editor.difference(other);else msg='F7 opens a comparison'}
+        if(c==='ctrl-d'||c==='ctrl-p'||c==='ctrl-l'||c==='ctrl-r'){
+          if(!other){msg='F7 opens a comparison';continue}
+          if(c==='ctrl-l')split=!split
+          else if(c==='ctrl-r'){
+            if(pos>=other.length)msg='No reference byte at this offset'
+            else if(data[pos]===other[pos])msg='Bytes already match'
+            else{editor.write(other.subarray(pos,pos+1));msg='Used reference byte. Ctrl-Z undoes.'}
+          }else editor.difference(other,c==='ctrl-p')
+        }
         if(c==='f1'){
           const path=await ask('Open path')
           if(path&&await discard())await openFile(path)

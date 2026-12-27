@@ -21,7 +21,9 @@ Use a real terminal of at least 40×13 cells. Both paths are optional. Starting 
 | F3, F4 | Find hex pairs or text prefixed with a double quote, next match with wrap |
 | F5 | Replace the current match with a variable-length sequence |
 | F6 | Jump to a hexadecimal offset |
-| F7, Ctrl-D | Compare by offset, next difference. Blank path clears comparison |
+| F7, Ctrl-L | Compare by offset, toggle the REF columns. Blank path clears comparison |
+| Ctrl-D, Ctrl-P | Next or previous difference, wrapping at either end |
+| Ctrl-R | Copy one reference byte at this offset, even in insert mode. Ctrl-Z undoes |
 | F8, Ctrl-N | Add or edit an annotation, cycle annotated offsets. Blank removes |
 | F9 | Cycle hex, decimal and binary (2, 3 or 8 digits per byte) |
 | Ctrl-E | Switch little/big-endian inspection |
@@ -29,6 +31,11 @@ Use a real terminal of at least 40×13 cells. Both paths are optional. Starting 
 | ? in numeric mode, F10 | Help, exit with discard confirmation |
 
 Click the byte grid, ASCII column or footer with an SGR mouse. Different bytes are red. The reference byte and length are shown below the inspector. Comparisons align by byte offset, without realigning insertions. Notes are session-only, up to 64 per buffer, and never alter exported bytes. File prompts accept printable ASCII paths.
+
+In comparison mode the read-only REF columns track the active row and numeric
+base. Click a reference value to select its offset in the working buffer. When
+the reference is longer, Ctrl-R at EOF appends one byte. When it is shorter,
+missing bytes appear as dashes and Ctrl-R leaves the working buffer unchanged.
 
 ### Compact terminals
 

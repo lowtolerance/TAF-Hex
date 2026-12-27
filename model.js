@@ -85,12 +85,17 @@ export class Editor{
       throw Error('Find a match first')
     this.change(pattern.length,replacement)
   }
-  difference(other){
-    const n=Math.min(this.data.length,other.length)
-    for(let i=this.pos+1;i<n;i++)if(this.data[i]!==other[i])return this.go(i)
-    if(this.data.length!==other.length&&this.pos<n)return this.go(n)
-    for(let i=0;i<=this.pos&&i<n;i++)if(this.data[i]!==other[i])return this.go(i)
-    if(this.data.length!==other.length)return this.go(n)
+  difference(other,backwards=false){
+    // Visit each editable byte once. A longer reference contributes one
+    // additional stop at EOF, where the next reference byte can be appended.
+    const last=this.data.length-1+Number(other.length>this.data.length)
+    if(backwards){
+      for(let i=this.pos-1;i>=0;i--)if(this.data[i]!==other[i])return this.go(i)
+      for(let i=last;i>=this.pos;i--)if(this.data[i]!==other[i])return this.go(i)
+    }else{
+      for(let i=this.pos+1;i<=last;i++)if(this.data[i]!==other[i])return this.go(i)
+      for(let i=0;i<=Math.min(last,this.pos);i++)if(this.data[i]!==other[i])return this.go(i)
+    }
     throw Error('Files match')
   }
 }

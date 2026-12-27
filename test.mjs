@@ -77,12 +77,12 @@ for(const mouse of [false,true])test(mouse?'mouse select and save':'CP437 numeri
 
 import {Screen} from './vendor/src/term/screen.js'
 
-async function replay(steps,width=40,height=13){
+async function replay(steps,width=40,height=13,load=()=>bytes('00112233')){
   const screen=new Screen(width,height),saves=[]
   const ui={
     screen,get cols(){return screen.cols},get rows(){return screen.rows},flush(){},
     services:{
-      initial:'test',load:()=>bytes('00112233'),save:(s,b)=>saves.push([s,Buffer.from(b)]),
+      initial:'test',load,save:(s,b)=>saves.push([s,Buffer.from(b)]),
       read(){
         const rows=Array.from({length:ui.rows},(_,i)=>screen.ch.slice(i*ui.cols,(i+1)*ui.cols).join(''))
         assert.ok(steps.length,'unexpected wait: '+rows.join('\n'))
@@ -138,4 +138,75 @@ test('shrink pauses edits, stale clicks and hidden discard, then restores save',
 test('clicking a blank row beyond EOF does not change the active byte',async()=>{
   const saved=await replay([tap(5,10),'a','a','f2','b','enter','f10'])
   assert.deepEqual(saved,[['b',bytes('aa112233')]])
+})
+
+test('difference navigation wraps in both directions and visits unequal tails',()=>{
+  const e=new Editor(bytes('00 11 22 33'))
+  const shorter=bytes('ff 11')
+  for(const [reverse,position] of [[false,2],[false,3],[false,0],[true,3],[true,2],[true,0]]){
+    e.difference(shorter,reverse)
+    assert.equal(e.pos,position)
+  }
+  const longer=bytes('00 11 00 33 44 55')
+  e.difference(longer,true)
+  assert.equal(e.pos,4)
+  e.difference(longer)
+  assert.equal(e.pos,2)
+  assert.throws(()=>e.difference(e.data,true),/Files match/)
+  const empty=new Editor()
+  assert.throws(()=>empty.difference(Buffer.alloc(0)),/Files match/)
+  empty.difference(bytes('12'),true)
+  assert.equal(empty.pos,0)
+})
+const ctrl=name=>({name,ctrl:true})
+test('40-column split stays aligned through mode and size changes, matching edits use normal history',async()=>{
+  const original=bytes('00112233'),reference=bytes('00ab223344')
+  const saved=await replay(['f7','r','enter',rows=>{
+    const rx=rows[1].indexOf('REF')
+    assert.ok(rx>0)
+    assert.match(rows[2].slice(rx),/^00 AB 22 33/)
+    return tap(2,rx+3)
+  },rows=>{
+    assert.match(rows[9],/@00000001/)
+    return ctrl('l')
+  },rows=>{
+    assert.doesNotMatch(rows[1],/REF/)
+    return ctrl('l')
+  },'f9','f9',[80,20],rows=>{
+    const rx=rows[1].indexOf('REF')
+    assert.match(rows[2].slice(rx),/^00000000 10101011/)
+    assert.match(rows[16],/@00000001/)
+    return ctrl('p')
+  },[40,13],rows=>{
+    assert.match(rows[9],/@00000004/)
+    assert.match(rows[10],/Ref 44/)
+    return ctrl('r')
+  },ctrl('z'),ctrl('y'),ctrl('d'),'insert',ctrl('r'),ctrl('d'),rows=>{
+    assert.match(rows[11],/Files match/)
+    return {name:'f2'}
+  },'x','enter','f10'],40,13,path=>path==='r'?reference:original)
+  assert.deepEqual(saved,[['x',bytes('00ab223344')]])
+  assert.deepEqual(original,bytes('00112233'))
+  assert.deepEqual(reference,bytes('00ab223344'))
+})
+test('missing reference bytes never delete or dirty the buffer',async()=>{
+  await replay(['f7','r','enter','right',ctrl('r'),rows=>{
+    assert.match(rows[11],/No reference byte/)
+    assert.match(rows[2].slice(rows[1].indexOf('REF')),/^00 -- -- --/)
+    return {name:'f10'}
+  }],40,13,path=>bytes(path==='r'?'00':'00112233'))
+})
+
+test('classic CP437 control keys can navigate, copy and save a comparison',async()=>{
+  const wire=new MemoryTransport({caps:makeCaps('ansi'),capacity:256})
+  const session=new TerminalSession(wire)
+  let saved
+  try{
+    const task=runApp(session,hexApp,{initial:'a',compare:'b',load:path=>bytes(path==='a'?'001122':'004422'),
+      save:(_,b)=>{saved=Buffer.from(b)}})
+    await delay(70)
+    wire.send(Buffer.from('\x0c\x10\x12\x1bOQcopy.bin\r\x1b[21~'))
+    await task
+    assert.deepEqual(saved,bytes('004422'))
+  }finally{session.close()}
 })
