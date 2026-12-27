@@ -1,11 +1,6 @@
-import {TerminalSession,Disconnected} from './vendor/src/session/index.js'
-import {runApp} from './vendor/src/runtime/index.js'
-import {stdioTransport} from './vendor/src/transport/stdio.js'
+import {launch,options} from './local-host.js'
 import {hexApp} from './hex.js'
 import {local} from './storage.js'
+const settings=options(process.argv.slice(2))
 
-const wire=stdioTransport()
-try{
-  await runApp(new TerminalSession(wire),hexApp,{...local,initial:process.argv[2],compare:process.argv[3]})
-}catch(e){if(!(e instanceof Disconnected))throw e}
-finally{wire.close()}
+await launch(hexApp,{...local,initial:settings.args[0],compare:settings.args[1]},settings)
