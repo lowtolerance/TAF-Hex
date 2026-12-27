@@ -45,7 +45,7 @@ function footer(width,ascii){
 const fits=(w,h)=>w>=40&&h>=13
 export async function hexApp(ui){
   const {load,save,initial,compare,read,check}=ui.services
-  const pointer=read?null:ui.openPointer?.()
+  const pointer=read||ui.capabilities?.pointer===false?null:ui.openPointer?.()
   let rev=0,layout='',editor=new Editor(),name='Untitled',other,otherName
   let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='Tab ASCII  Ins mode  Ctrl-Z undo'
   let showHelp=false
@@ -111,7 +111,7 @@ export async function hexApp(ui){
       if(layout!==shape){layout=shape;rev++}
       b.clear();b.hideCursor()
       if(small)bar(0,editor.dirty?'Resize to 40x13. Edits held.':'F10 Quit / Resize to 40x13')
-      else if(showHelp)help.forEach((line,i)=>bar(i,line,15,1))
+      else if(showHelp)help.forEach((line,i)=>bar(i,pointer?line:line.replace('  Click byte',''),15,1))
       else{
         const heading='TAF / HEX'+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+' '+data.length+'B '
         const room=w-heading.length

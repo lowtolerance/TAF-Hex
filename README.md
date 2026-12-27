@@ -35,3 +35,14 @@ Click the byte grid, ASCII column or footer with an SGR mouse. Different bytes a
 The bottom row keeps Open, Save, Help and Quit visible. Other commands reappear as complete labels when space permits. All function keys remain available. Press Ctrl-G for the full key list in either mode. In ASCII mode a question mark inserts the character. Escape leaves help without losing an unfinished number.
 
 Below 40×13, editing pauses. Restore the window to finish work or confirm a discard. F10 can close a clean buffer. A partially entered prompt resumes on expansion or can be canceled with Escape.
+
+
+## TAF 1.6 client support
+
+Use `npm start -- --detect` at an interactive terminal to negotiate capabilities once.
+Startup stays passive by default. Choose `--ansi` instead for keyboard-only CP437
+or add `--keyboard-only` to disable pointer input. Add `--client-report` for a
+redacted JSON report on stderr after exit. Use a literal `--` before filenames
+matching options. Audio, file access and network permissions remain independent.
+The vendored runtime source is pinned in `vendor/TAF-REVISION`. Embedded hosts
+own their connection and should supply the scoped TAF app view directly.
