@@ -134,3 +134,8 @@ test('shrink pauses edits, stale clicks and hidden discard, then restores save',
     'f2','b',[8,2],'x','enter',[40,13],'enter','f10'])
   assert.deepEqual(saved,[['b',bytes('aa112233')]])
 })
+
+test('clicking a blank row beyond EOF does not change the active byte',async()=>{
+  const saved=await replay([tap(5,10),'a','a','f2','b','enter','f10'])
+  assert.deepEqual(saved,[['b',bytes('aa112233')]])
+})

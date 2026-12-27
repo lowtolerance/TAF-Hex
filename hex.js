@@ -48,7 +48,7 @@ export async function hexApp(ui){
   const pointer=read||ui.capabilities?.pointer===false?null:ui.openPointer?.()
   let rev=0,layout='',editor=new Editor(),name='Untitled',other,otherName
   let mode=0,ascii=false,insert=false,le=true,top=0,pending='',pattern,msg='Tab ASCII  Ins mode  Ctrl-Z undo'
-  let showHelp=false
+  let showHelp=false,previousCount
   const flush=()=>pointer?pointer.flush(rev):ui.flush()
   const input=async()=>{
     const e=read?await read():pointer?await pointer.read():await ui.key()
@@ -104,6 +104,9 @@ export async function hexApp(ui){
       const count=[32,16,8,4,2].find(n=>12+n*(stride+1)<=w)||1
       const ax=11+stride*count,height=Math.max(1,h-6)
       const {data,pos,marks}=editor,row=Math.floor(pos/count)
+      // Preserve the first visible byte across mode and column changes.
+      if(previousCount!==undefined && previousCount!==count)top=Math.floor(top*previousCount/count)
+      previousCount=count
       top=Math.max(0,Math.min(row,Math.max(top,row-height+1)))
       const small=!fits(w,h)
       const actions=small?[]:footer(w,ascii)
@@ -163,7 +166,7 @@ export async function hexApp(ui){
         }
         else if(k.row>=2&&k.row<h-4&&k.col>=10&&k.col<ax+count){
           const a=k.col>=ax,j=a?k.col-ax:Math.floor((k.col-10)/stride)
-          if(j>=count)continue
+          if(j>=count || (top+k.row-2)*count+j>data.length)continue
           ascii=a;editor.go((top+k.row-2)*count+j);pending=''
           continue
         }else continue
