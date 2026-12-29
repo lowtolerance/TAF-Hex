@@ -68,7 +68,7 @@ export async function hexApp(ui){
       const small=!fits(w,h)
       if(small){
         ui.screen.clear()
-        bar(0,'Resize to 40x13. Esc cancels.')
+        bar(0,'Esc cancel / 40x13')
       }else{
         const prefix=label+' > '
         bar(h-1,prefix+value.slice(-(w-prefix.length-1))+'_')
@@ -103,7 +103,7 @@ export async function hexApp(ui){
       const {screen:b,cols:w,rows:h}=ui
       const [label,base,digits]=modes[mode],stride=digits+1
       const paired=!!other&&split
-      const count=[32,16,8,4,2].find(n=>12+n*(stride+1)+(paired?n*stride:0)<=w)||1
+      const count=(pointer&&w<80?[8,4,2]:[32,16,8,4,2]).find(n=>12+n*(stride+1)+(paired?n*stride:0)<=w)||1
       const ax=11+stride*count,rx=ax+count+1,height=Math.max(1,h-6)
       const {data,pos,marks}=editor,row=Math.floor(pos/count)
       // Preserve the first visible byte across mode and column changes.
@@ -115,7 +115,7 @@ export async function hexApp(ui){
       const shape=[w,h,top,mode,showHelp,ascii,paired,data.length].join(',')
       if(layout!==shape){layout=shape;rev++}
       b.clear();b.hideCursor()
-      if(small)bar(0,editor.dirty?'Resize to 40x13. Edits held.':'F10 Quit / Resize to 40x13')
+      if(small)bar(0,editor.dirty?'Edits held / 40x13':'F10 Quit / 40x13')
       else if(showHelp)help.forEach((line,i)=>bar(i,pointer?line:line.replace('  Click byte',''),15,1))
       else{
         const heading='TAF / HEX'+(editor.dirty?'* ':'  ')+label+' '+(insert?'INS':'OVR')+' '+(ascii?'ASCII':'NUM')+' '+data.length+'B '
