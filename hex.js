@@ -1,3 +1,4 @@
+import {styleBars} from './chrome.js'
 import {Editor,bytes,hex} from './model.js'
 
 const safe=s=>String(s).replace(/[^ -~]/g,'?')
@@ -151,6 +152,7 @@ export async function hexApp(ui){
         bar(h-2,' '+msg,11,0)
         actions.forEach(({label,start,end},i)=>b.put(start,h-1,label.padEnd(end-start),{fg:i%2?0:15,bg:i%2?7:4}))
       }
+      styleBars(ui, [0,h-4,h-3,h-2,h-1])
       flush()
       const k=await input()
       if(!k||k.name==='refresh'||k.name==='resize')continue
